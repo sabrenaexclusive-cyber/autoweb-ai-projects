@@ -1,4 +1,4 @@
-name: AutoWeb Independent Maintenance V2
+name: AutoWeb Independent Maintenance V3
 
 on:
   schedule:
@@ -238,7 +238,7 @@ jobs:
                       })
 
           report = {
-              "version": "2.0",
+              "version": "3.0",
               "updated_at": datetime.now(timezone.utc).isoformat(),
               "total_projects": total,
               "remaining_issues": len(issues),
@@ -274,13 +274,15 @@ jobs:
               ).text = url
 
           ET.ElementTree(root).write(
-              output / "sitemap.xml",
+              Path("sitemap.xml"),
               encoding="utf-8",
               xml_declaration=True
           )
 
+          (output / "sitemap.xml").write_bytes(Path("sitemap.xml").read_bytes())
+
           summary = (
-              "# AutoWeb Maintenance V2 Report\n\n"
+              "# AutoWeb Maintenance V3 Report\n\n"
               f"- Projects scanned: {total}\n"
               f"- Proposed project repairs: {len(repairs)}\n"
               f"- Remaining issues: {len(issues)}\n"
@@ -316,8 +318,8 @@ jobs:
           branch: autoweb/automatic-maintenance
           base: main
           delete-branch: true
-          commit-message: "AutoWeb V2: safe website repairs"
-          title: "AutoWeb V2 - Automatic Website Maintenance"
+          commit-message: "AutoWeb V3: safe website repairs"
+          title: "AutoWeb V3 - Automatic Website Maintenance"
           body: |
             Automated static website maintenance.
 
@@ -325,8 +327,10 @@ jobs:
             - Add missing title-based meta descriptions
             - Preserve existing website functionality
             - Never overwrite incomplete websites
+            - Update root sitemap.xml
             - Review changes before merging
 
             Detailed reports are available in Actions artifacts.
           add-paths: |
             projects/
+            sitemap.xml
