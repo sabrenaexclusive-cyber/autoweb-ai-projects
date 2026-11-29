@@ -238,6 +238,13 @@
       *,*::before,*::after{scroll-behavior:auto!important;transition:none!important}
     }
   </style>
+  <script async src="https://www.googletagmanager.com/gtag/js?id=G-TRVTHWEQWD"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+    gtag('config', 'G-TRVTHWEQWD', {allow_google_signals:false, allow_ad_personalization_signals:false});
+  </script>
 </head>
 <body>
   <header class="topbar">
@@ -404,6 +411,10 @@
       "Other":"✨"
     };
 
+    function track(name, params = {}) {
+      if (typeof window.gtag === "function") window.gtag("event", name, params);
+    }
+
     function classify(text) {
       const s = text.toLowerCase();
       if (/3d|interactive|gallery|showcase|immersive|webgl/.test(s)) return "3D & Interactive";
@@ -417,6 +428,7 @@
 
     function titleFromSlug(slug) {
       return slug
+        .replace(/^proj-\d{8}[-_]?/i, "")
         .replace(/^\d{8}T\d{6}Z?[-_]?/i, "")
         .replace(/^\d{8}[-_]?/i, "")
         .replace(/[-_]+/g, " ")
@@ -474,9 +486,9 @@
           const url = BASE + "projects/" +
             encodeURIComponent(folder.name) + "/index.html";
 
-          const timestamp = folder.name.match(/^(\d{8})T?(\d{6})/);
+          const timestamp = folder.name.match(/^(?:proj-)?(\d{8})(?:[-T]?(\d{6}))?/);
           const date = timestamp
-            ? `${timestamp[1].slice(0,4)}-${timestamp[1].slice(4,6)}-${timestamp[1].slice(6,8)}T${timestamp[2].slice(0,2)}:${timestamp[2].slice(2,4)}:${timestamp[2].slice(4,6)}Z`
+            ? `${timestamp[1].slice(0,4)}-${timestamp[1].slice(4,6)}-${timestamp[1].slice(6,8)}T${(timestamp[2] || "000000").slice(0,2)}:${(timestamp[2] || "000000").slice(2,4)}:${(timestamp[2] || "000000").slice(4,6)}Z`
             : null;
 
           return {
@@ -490,6 +502,8 @@
           };
         });
 
+        state.projects.sort((a,b) => (Date.parse(b.date)||0)-(Date.parse(a.date)||0));
+        state.projects.forEach((p,i) => p.featured = i < 3);
         $("totalCount").textContent = state.projects.length;
         $("categoryCount").textContent =
           new Set(state.projects.map(p => p.category)).size;
@@ -601,6 +615,7 @@
         const actions = makeElement("div", "card-actions");
         const open = makeElement("a", "", "Open Project ↗");
         open.href = project.url;
+        open.addEventListener("click", () => track("project_open", {project_id:project.id, project_category:project.category}));
         open.target = "_blank";
         open.rel = "noopener noreferrer";
 
@@ -622,6 +637,7 @@
       if (state.favorites.has(id)) state.favorites.delete(id);
       else state.favorites.add(id);
 
+      track("project_favorite", {project_id:id, favorite_state:state.favorites.has(id)?"added":"removed"});
       saveFavorites();
       applyFilters(false);
     }
@@ -676,8 +692,18 @@
       }
     }
 
-    $("search").addEventListener("input", () => applyFilters());
-    $("categoryFilter").addEventListener("change", () => applyFilters());
+    let searchTimer;
+    $("search").addEventListener("input", () => {
+      applyFilters();
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => {
+        if ($("search").value.trim()) track("project_search", {result_count:state.filtered.length});
+      }, 800);
+    });
+    $("modalOpen").addEventListener("click", () => {
+      if (state.selected) track("project_open", {project_id:state.selected.id, project_category:state.selected.category});
+    });
+    $("categoryFilter").addEventListener("change", () => { applyFilters(); track("category_select", {project_category:$("categoryFilter").value}); });
     $("sortFilter").addEventListener("change", () => applyFilters());
 
     $("allBtn").addEventListener("click", () => setMode("all"));
@@ -693,6 +719,7 @@
     document.querySelectorAll("[data-category]").forEach(button => {
       button.addEventListener("click", () => {
         const category = button.dataset.category;
+        track("category_select", {project_category:category});
         const exists = [...$("categoryFilter").options]
           .some(option => option.value === category);
 
