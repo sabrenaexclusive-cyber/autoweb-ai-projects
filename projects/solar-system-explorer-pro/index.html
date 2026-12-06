@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Solar System Explorer Pro — Interactive Orbital Sandbox</title>
+  <meta name="description" content="A browser-based interactive solar system explorer with orbital dynamics, educational panels, and adjustable simulation parameters. Explore planets, orbits, and compare scales in a lightweight digital twin environment." />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><circle cx='32' cy='32' r='12' fill='%23f2c14e'/><circle cx='32' cy='32' r='28' fill='none' stroke='%23f0f0f0' stroke-width='2'/></svg>">
+  <!-- Google Analytics (non-intrusive) -->
+  <script async src="https://www.googletagmanager.com/gtag/js?id=G-TRVTHWEQWD"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+    gtag('config', 'G-TRVTHWEQWD', { 'anonymize_ip': true, 'allow_ad_personalization_signals': false });
+  </script>
+  <style>
+    :root{
+      --bg: #0b1020;
+      --fg: #e8f0ff;
+      --panel: rgba(255,255,255,0.08);
+      --panel-edge: rgba(255,255,255,0.15);
+      --sun: #ffd14a;
+      --accent: #6bd8ff;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%; margin:0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: radial-gradient(circle at 60% -20%, rgba(100,140,255,0.25), transparent 40%), radial-gradient(circle at 0% 100%, rgba(255,120,130,0.15), transparent 40%), var(--bg); color: var(--fg);}
+    header{padding:12px 20px; display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid var(--panel-edge); position: sticky; top:0; background: rgba(11,16,32,0.92); backdrop-filter: saturate(1.2) blur(4px); z-index: 10}
+    h1{font-size:1.1rem; margin:0; letter-spacing:.4px}
+    #root{ display:flex; height: calc(100vh - 60px); }
+    .panel{ background: var(--panel); border:1px solid var(--panel-edge); border-radius:12px; padding:12px; margin:10px; box-shadow: 0 6px 20px rgba(0,0,0,.25); }
+    #stage{ flex:1; position:relative; }
+    canvas{ width:100%; height:100%; display:block; background: radial-gradient(circle at 50% 50%, rgba(255,255,255,0.04), rgba(0,0,0,0.2) 60%), #000014; }
+    .controls{ display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+    button, select{ background:#1b2540; color:white; border:1px solid #2e3a7a; padding:8px 12px; border-radius:8px; cursor:pointer; }
+    button:focus{ outline:2px solid #6bd8ff; outline-offset:2px; }
+    .info{ font-size:0.92rem; line-height:1.4; color:#dbe8ff; }
+    .row{ display:flex; gap:12px; align-items: center; }
+    @media (max-width: 980px){ #root{ flex-direction:column; height: auto; } #stage{ height:60vh; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="row" aria-label="application branding">
+      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" aria-label="logo"><circle cx="12" cy="12" r="4" stroke="#6bd8ff" stroke-width="2"/><path d="M2 12h4M18 12h4M12 2v4M12 18v4" stroke="#ffd14a" stroke-width="2"/></svg>
+      <h1>Solar System Explorer Pro</h1>
+    </div>
+    <div class="row" aria-label="quick actions">
+      <span class="info" style="opacity:.8">Educational interactive sandbox</span>
+    </div>
+  </header>
+  <main id="root" aria-label="main application stage">
+    <section id="stage" class="panel" aria-label="simulation stage" style="flex:1 1 auto; min-width: 0;">
+      <canvas id="canvas" width="800" height="600" aria-label="solar system canvas"></canvas>
+      <div id="hud" style="position:absolute; left:12px; bottom:12px; background: rgba(0,0,0,0.4); padding:8px 12px; border-radius:8px; font-family:monospace; font-size:12px; color:#eafff5; display:inline-block;">
+        Time: <span id="simTime">0.0</span> days
+      </div>
+    </section>
+    <section class="panel" aria-label="controls and information" style="width:360px; max-width:100%;">
+      <div class="info" style="margin-bottom:8px;">
+        Explore a simplified heliocentric model. Distances and sizes are scaled for educational clarity. Exaggerated scales may be used for visibility.
+      </div>
+      <div class="row" style="margin-bottom:8px; gap:8px; align-items:center;">
+        <button id="btnPlay">Play</button>
+        <button id="btnPause">Pause</button>
+        <button id="btnReset">Reset</button>
+      </div>
+      <div class="row" style="margin-bottom:8px; align-items:center;">
+        <label for="speed">Speed</label>
+        <input id="speed" type="range" min="0.1" max="5" step="0.1" value="1" style="width:140px;"/>
+        <span id="speedVal">1.0x</span>
+      </div>
+      <div class="row" style="margin-bottom:8px; align-items:center;">
+        <label for="zoom">Zoom</label>
+        <input id="zoom" type="range" min="0.5" max="4" step="0.1" value="1" style="width:140px;"/>
+        <span id="zoomVal">1.0x</span>
+      </div>
+      <hr/>
+      <div class="info" style="margin-bottom:6px;">Planetary data</div>
+      <ul style="padding-left:16px; margin:0; font-family:monospace; font-size:12px;">
+        <li>Sun: luminous center</li>
+        <li>Mercury, Venus, Earth, Mars, Jupiter, Saturn</li>
+        <li>Orbital periods are simplified for demonstration</li>
+      </ul>
+      <hr/>
+      <div class="info" style="margin-top:6px;">
+        Educational mode: Hover planets for name and approximate diameter. Click a planet to focus.
+      </div>
+    </section>
+  </main>
+  <script>
+    // Lightweight Solar System Explorer Pro
+    // Core assumptions and simplified dynamics for browser-based interactive learning
+
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const hudTime = document.getElementById('simTime');
+    const btnPlay = document.getElementById('btnPlay');
+    const btnPause = document.getElementById('btnPause');
+    const btnReset = document.getElementById('btnReset');
+    const speedSlider = document.getElementById('speed');
+    const speedVal = document.getElementById('speedVal');
+    const zoomSlider = document.getElementById('zoom');
+    const zoomVal = document.getElementById('zoomVal');
+
+    // Simulation state
+    let running = true;
+    let simTimeDays = 0; // days
+    let timeScale = 1; // days per real second, scaled by speed slider
+    let zoom = 1; // visual scale multiplier
+
+    // Viewport transform
+    let view = { cx: 0, cy: 0, scale: 1 };
+
+    // Celestial bodies (simplified, relative units for visualization)
+    const sun = { r: 12, color: '#ffd14a' };
+    const planets = [
+      { name: 'Mercury', color: '#bbb', orbitalRadius: 30, size: 3, period: 88, angle: 0 },
+      { name: 'Venus',   color: '#e6c07a', orbitalRadius: 45, size: 5, period: 224, angle: 0 },
+      { name: 'Earth',   color: '#4db6ff', orbitalRadius: 60, size: 5, period: 365, angle: 0, focus: true },
+      { name: 'Mars',    color: '#ff6b6b', orbitalRadius: 75, size: 4, period: 687, angle: 0 },
+      { name: 'Jupiter', color: '#ffd1a8', orbitalRadius: 105, size: 8, period: 4333, angle: 0 },
+      { name: 'Saturn',  color: '#f6e6a3', orbitalRadius: 140, size: 7, period: 10759, angle: 0 }
+    ];
+
+    // Interaction state
+    let focusedPlanetIndex = -1;
+
+    function resetSimulation(){
+      simTimeDays = 0;
+      for (const p of planets){ p.angle = 0; }
+      focusedPlanetIndex = -1;
+    }
+
+    function updateDelta(dt) {
+      const ds = timeScale * dt;
+      simTimeDays += ds;
+      // update angles based on orbital period (days)
+      for (let i = 0; i < planets.length; i++){
+        const p = planets[i];
+        const rate = 360 / p.period; // degrees per day; simplified
+        p.angle += rate * ds; // degrees per dt
+      }
+    }
+
+    function drawScene(){
+      const w = canvas.width = canvas.clientWidth;
+      const h = canvas.height = canvas.clientHeight;
+      ctx.clearRect(0,0,w,h);
+      // center view
+      const cx = w/2; const cy = h/2;
+
+      // apply subtle parallax by shifting center with simTimeDays
+      const centerX = cx + Math.sin(simTimeDays*0.04)*20;
+
+      // draw sun
+      ctx.fillStyle = sun.color;
+      ctx.beginPath();
+      ctx.arc(centerX, cy, sun.r, 0, Math.PI*2);
+      ctx.fill();
+
+      // draw orbits and planets
+      for (let i=0; i<planets.length; i++){
+        const p = planets[i];
+        // orbit path
+        ctx.strokeStyle = 'rgba(200,200,255,0.25)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(centerX, cy, p.orbitalRadius, 0, Math.PI*2);
+        ctx.stroke();
+        // planet position
+        const angleRad = (p.angle % 360) * Math.PI/180;
+        const x = centerX + Math.cos(angleRad) * p.orbitalRadius * zoom;
+        const y = cy + Math.sin(angleRad) * p.orbitalRadius * zoom;
+        // planet
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(x, y, p.size, 0, Math.PI*2);
+        ctx.fill();
+        // focus label
+        if (i === focusedPlanetIndex){
+          ctx.fillStyle = '#ffffff';
+          ctx.font = '12px monospace';
+          ctx.fillText(p.name, x + 8, y - 8);
+        }
+      }
+
+      // HUD: show current time
+      hudTime.textContent = simTimeDays.toFixed(1);
+    }
+
+    // resize handling
+    function loop(now){
+      if (!last) last = now;
+      const dt = (now - last) / 1000; // seconds
+      last = now;
+      if (running){
+        updateDelta(dt * 1); // real-time seconds, timeScale applied in updateDelta via dt (seconds)
+      }
+      drawScene();
+      requestAnimationFrame(loop);
+    }
+    let last = null;
+
+    // event bindings
+    btnPlay.addEventListener('click', ()=>{ running = true; });
+    btnPause.addEventListener('click', ()=>{ running = false; });
+    btnReset.addEventListener('click', ()=>{ resetSimulation(); });
+
+    speedSlider.addEventListener('input', (e)=>{
+      timeScale = parseFloat(e.target.value);
+      speedVal.textContent = timeScale.toFixed(1) + 'x';
+    });
+    zoomSlider.addEventListener('input', (e)=>{
+      zoom = parseFloat(e.target.value);
+      zoomVal.textContent = zoom.toFixed(1) + 'x';
+    });
+
+    // planet focus by clicking canvas near a planet
+    canvas.addEventListener('click', (ev)=>{
+      // simple proximity test to planet centers
+      const rect = canvas.getBoundingClientRect();
+      const mx = ev.clientX - rect.left;
+      const my = ev.clientY - rect.top;
+      // recompute planet positions with current angles
+      const w = canvas.clientWidth; const h = canvas.clientHeight;
+      const cx = w/2; const cy = h/2;
+      for (let i=0; i<planets.length; i++){
+        const p = planets[i];
+        const angleRad = (p.angle % 360) * Math.PI/180;
+        const x = cx + Math.cos(angleRad) * p.orbitalRadius * zoom;
+        const y = cy + Math.sin(angleRad) * p.orbitalRadius * zoom;
+        const dx = mx - x; const dy = my - y;
+        const dist = Math.sqrt(dx*dx + dy*dy);
+        if (dist < p.size + 4){
+          focusedPlanetIndex = i;
+          break;
+        }
+      }
+    });
+
+    // Initialize
+    function init(){
+      resetSimulation();
+      speedSlider.dispatchEvent(new Event('input'));
+      zoomSlider.dispatchEvent(new Event('input'));
+      requestAnimationFrame(loop);
+    }
+
+    // Start
+    window.addEventListener('load', init);
+  </script>
+</body>
+</html>
