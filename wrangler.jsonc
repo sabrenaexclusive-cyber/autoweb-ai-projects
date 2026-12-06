@@ -1,0 +1,12 @@
+{
+  "name": "autoweb-ai-backend",
+  "main": "backend/worker.js",
+  "compatibility_date": "2026-04-22",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "autoweb-ai-db",
+      "database_id": "bce4602e-7d3c-45bc-bc0f-1acae24f2d67"
+    }
+  ]
+}
