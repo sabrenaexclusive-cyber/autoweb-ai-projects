@@ -23,6 +23,10 @@ export default {async fetch(request,env){
  // Authentication is deliberately gated until rate limiting and runtime checks are configured.
  if(env.AUTH_ENABLED!=="true")return json({error:"Setup in progress"},503);
  if(request.method==="POST"&&["/signup","/login"].includes(u.pathname)){
+ const ip=request.headers.get("CF-Connecting-IP");
+ if(!ip||!env.AUTH_RATE_LIMITER)return json({error:"Service unavailable"},503);
+ const {success}=await env.AUTH_RATE_LIMITER.limit({key:ip});
+ if(!success)return json({error:"Too many requests"},429);
  if(!request.headers.get("Content-Type")?.startsWith("application/json"))return json({error:"JSON required"},415);
  const raw=await request.text();if(raw.length>8192)return json({error:"Request too large"},413);
  let body;try{body=JSON.parse(raw)}catch{return json({error:"Invalid JSON"},400)}
