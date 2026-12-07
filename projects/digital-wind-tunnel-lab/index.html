@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Digital Wind Tunnel Lab — Interactive CFD Playground</title>
+  <meta name="description" content="A browser-based interactive wind tunnel to explore simple computational fluid dynamics concepts. Visualize flow around obstacles, adjust wind speed and viscosity, and export results for study." />
+  <meta property="og:title" content="Digital Wind Tunnel Lab" />
+  <meta property="og:description" content="Interactive CFD playground to learn about flow, obstacles, and basic numerical simulation in the browser." />
+  <meta property="og:type" content="website" />
+  <style>
+    :root {
+      --bg: #0e111a;
+      --panel: #151a24;
+      --text: #e8eefc;
+      --muted: #aab6d6;
+      --accent: #58a6ff;
+      --green: #39d98a;
+      --red: #f87171;
+      --grid: rgba(255,255,255,0.08);
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial; background: var(--bg); color: var(--text); }
+    header { padding: 16px; text-align: center; }
+    h1 { margin: 0; font-size: 1.4rem; letter-spacing: .2px; }
+    main { display: grid; grid-template-columns: 320px 1fr; gap: 16px; padding: 16px; max-width: 1200px; margin: 0 auto; }
+    .panel { background: var(--panel); border: 1px solid rgba(255,255,255,.08); border-radius: 12px; padding: 14px; }
+    .section { margin-bottom: 14px; }
+    label { display: block; font-size: .9rem; color: var(--muted); margin-bottom: 6px; }
+    input[type="range"] { width: 100%; }
+    input[type="number"] { width: 100%; padding: 6px 8px; border-radius: 6px; border: 1px solid #344 bar; background: #1e2540; color: #fff; }
+    button { padding: 8px 12px; border-radius: 6px; border: 1px solid rgba(255,255,255,.25); background: #1e2a7a; color: white; cursor: pointer; }
+    button.secondary { background: #2a2f4a; }
+    button.success { background: #1f6b48; }
+    button:disabled { opacity: .5; cursor: not-allowed; }
+    canvas { width: 100%; height: 100%; display: block; background: #0b1020; border-radius: 12px; }
+    .status { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas; font-size: .85rem; color: var(--muted); }
+
+    /* responsive */
+    @media (max-width: 950px) {
+      main { grid-template-columns: 1fr; }
+      canvas { height: 60vh; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Digital Wind Tunnel Lab</h1>
+    <p class="status">A browser-based interactive CFD playground: visualize a simplified 2D flow around obstacles. Learn how wind speed, viscosity and obstacle placement influence flow patterns.</p>
+  </header>
+  <main>
+    <aside class="panel" aria-label="Controls panel">
+      <div class="section">
+        <strong>Simulation controls</strong>
+        <p style="color:var(--muted); font-size:.9rem; margin-top:6px;">Adjust parameters and observe how the flow responds.</p>
+      </div>
+      <div class="section" style="border-top:1px solid rgba(255,255,255,.08); padding-top:12px;">
+        <label for="windSpeed">Base wind speed (x-direction)</label>
+        <input id="windSpeed" type="range" min="0" max="4" step="0.1" value="2" />
+        <div style="display:flex;gap:8px;margin-top:6px;align-items:center;justify-content:space-between;">
+          <span>2.0</span>
+          <span style="color:var(--muted); font-size:.9rem;">m/s (approx.)</span>
+        </div>
+      </div>
+      <div class="section" aria-label="Viscosity setting">
+        <label for="viscosity">Viscosity (diffusion-like smoothing)</label>
+        <input id="viscosity" type="range" min="0" max="1" step="0.01" value="0.1" />
+        <div style="display:flex;gap:8px;margin-top:6px;justify-content:space-between;"><span>0.10</span><span style="color:var(--muted); font-size:.9rem;">diffusion strength</span></div>
+      </div>
+      <div class="section" aria-label="Obstacles panel">
+        <label>Obstacles</label>
+        <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;
+                    "><button class="secondary" id="addBox">Add Box</button><button class="secondary" id="clearBoxes">Clear</button></div>
+      </div>
+      <div class="section" aria-label="Export controls">
+        <button id="exportBtn">Export PNG</button>
+        <button class="secondary" id="resetBtn" style="margin-left:6px;">Reset</button>
+      </div>
+      <div class="section" aria-live="polite">
+        <strong>Status</strong>
+        <p id="statusText" class="status" style="margin-top:6px;">Ready</p>
+      </div>
+    </aside>
+
+    <section class="panel" style="min-height:420px; display:flex; flex-direction:column; gap:8px;">
+      <div style="display:flex; align-items:center; justify-content:space-between; padding:6px 0;">
+        <div style="font-weight:600;">Wind Tunnel Visualization</div>
+        <div class="status" id="stepInfo">Time step: 0</div>
+      </div>
+      <canvas id="canvas" aria-label="Wind tunnel visualization canvas"></canvas>
+      <div style="font-size:.85rem; color:var(--muted); padding-top:6px;">Notes: This is a simplified educational model. It uses a base wind speed and a diffusion-like term to illustrate how obstacles deflect flow. This is not a professional CFD solver.</div>
+    </section>
+  </main>
+
+  <script>
+    // Simple, educational 2D wind tunnel model
+    // - Uniform base flow in x direction
+    // - Obstacles provide a repulsive influence to simulate blockage/deflection
+    // - Particles are advected by a simplified velocity field
+    // - No external libraries required; browser-only deployment
+
+    (function(){
+      const canvas = document.getElementById('canvas');
+      const ctx = canvas.getContext('2d');
+      const spawnAreaPadding = 6;
+
+      // UI elements
+      const windInput = document.getElementById('windSpeed');
+      const viscInput = document.getElementById('viscosity');
+      const addBoxBtn = document.getElementById('addBox');
+      const clearBtn = document.getElementById('clearBoxes');
+      const exportBtn = document.getElementById('exportBtn');
+      const resetBtn = document.getElementById('resetBtn');
+      const statusText = document.getElementById('statusText');
+      const stepInfo = document.getElementById('stepInfo');
+
+      // resize canvas to device pixels for crisp rendering
+      function resize() {
+        const dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+        const w = canvas.clientWidth || 600;
+        const h = canvas.clientHeight || 420;
+        canvas.width = Math.floor(w * dpr);
+        canvas.height = Math.floor(h * dpr);
+        ctx.setTransform(dpr,0,0,dpr,0,0);
+      }
+      window.addEventListener('resize', resize);
+      resize();
+
+      // Simulation state
+      const particles = [];
+      const obstacles = [];
+      let t = 0; // time step counter
+
+      // Helpers
+      function rand(min, max) { return Math.random() * (max - min) + min; }
+      function spawnParticle() {
+        const w = canvas.clientWidth;
+        const h = canvas.clientHeight;
+        // spawn near left edge
+        const x = spawnAreaPadding + rand(0, 20);
+        const y = spawnAreaPadding + rand(0, h - spawnAreaPadding*2);
+        particles.push({ x, y, vx:0, vy:0, life: rand(0.5, 2.0) });
+      }
+
+      // Initialize with some particles
+      for (let i=0;i<120;i++) spawnParticle();
+
+      // Obstacles: small boxes; each obstacle has x,y,width,height
+      // User can add boxes via UI; they persist in this list
+      function addBox() {
+        const w = 60, h = 60;
+        const x = rand(120, Math.max(200, (canvas.clientWidth - w - 40)));
+        const y = rand(40, canvas.clientHeight - h - 40);
+        obstacles.push({ x, y, w, h, strength: 2.0 });
+      }
+      addBoxBtn.addEventListener('click', () => addBox());
+      clearBtn.addEventListener('click', () => { obstacles.length = 0; statusText.textContent = 'Obstacles cleared'; });
+
+      exportBtn.addEventListener('click', () => {
+        // simple export of current canvas as PNG
+        const dataURL = canvas.toDataURL('image/png');
+        const a = document.createElement('a');
+        a.href = dataURL; a.download = 'wind-tunnel-sequence.png';
+        document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      });
+      resetBtn.addEventListener('click', () => {
+        particles.length = 0;
+        for (let i=0;i<120;i++) spawnParticle();
+        statusText.textContent = 'Simulation reset';
+      });
+
+      // Core physics: simple advection with obstacle repulsion and diffusion
+      function computeVelocityAt(x, y, baseVx, viscosity) {
+        // base flow primarily in +x direction
+        let vx = baseVx;
+        let vy = 0;
+        // obstacle repulsion: push particles away from obstacle centers when near
+        for (const o of obstacles) {
+          // compute closest point on obstacle to (x,y)
+          const cx = Math.max(o.x, Math.min(x, o.x + o.w));
+          const cy = Math.max(o.y, Math.min(y, o.y + o.h));
+          const dx = x - cx; const dy = y - cy;
+          const dist2 = dx*dx + dy*dy;
+          const influenceRadius = Math.max(o.w, o.h) * 1.2;
+          if (dist2 < influenceRadius*influenceRadius && dist2 > 0.0001) {
+            const dist = Math.sqrt(dist2);
+            // repulsive velocity component away from obstacle surface
+            const strength = o.strength * (1.0 - dist / influenceRadius);
+            vx += (dx / dist) * strength;
+            vy += (dy / dist) * strength;
+          }
+        }
+        // simple diffusion-like smoothing (viscosity acts as diffuse factor)
+        vx += (Math.random() - 0.5) * viscosity * 0.2;
+        vy += (Math.random() - 0.5) * viscosity * 0.2;
+        return { vx, vy };
+      }
+
+      // Rendering helpers
+      function drawObstacles() {
+        ctx.fillStyle = '#1e1f2a';
+        for (const o of obstacles) {
+          ctx.fillRect(o.x, o.y, o.w, o.h);
+          // border
+          ctx.strokeStyle = 'rgba(255,255,255,.4)';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(o.x, o.y, o.w, o.h);
+        }
+      }
+      function drawParticles() {
+        ctx.fillStyle = 'rgba(116, 226, 255, 0.9)';
+        for (const p of particles) {
+          ctx.beginPath(); ctx.arc(p.x, p.y, 2.2, 0, Math.PI*2); ctx.fill();
+        }
+      }
+      function clearCanvas() {
+        ctx.fillStyle = '#0b1020';
+        ctx.fillRect(0,0, canvas.clientWidth, canvas.clientHeight);
+      }
+
+      // Interaction: click to place an obstacle
+      canvas.addEventListener('click', (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        const y = e.clientY - rect.top;
+        obstacles.push({ x: x-20, y: y-20, w: 40, h:40, strength: 2.0 });
+        statusText.textContent = 'Obstacle added';
+      });
+
+      // Animation loop
+      let last = performance.now();
+      function tick(now) {
+        const dt = Math.min(0.05, (now - last) / 1000); // time step cap
+        last = now;
+        const wind = parseFloat(windInput.value);
+        const viscosity = parseFloat(viscInput.value);
+
+        // update particles
+        for (const p of particles) {
+          const v = computeVelocityAt(p.x, p.y, wind, viscosity);
+          p.vx = v.vx; p.vy = v.vy;
+          p.x += p.vx * dt * 60; // scale for visual speed
+          p.y += p.vy * dt * 60;
+          // keep particles within bounds; wrap around left/right, reflect top/bottom
+          if (p.x < 0) p.x = 0; if (p.x > canvas.clientWidth) p.x = canvas.clientWidth;
+          if (p.y < 0) p.y = 0; if (p.y > canvas.clientHeight) p.y = canvas.clientHeight;
+        }
+
+        // occasionally spawn new particles to keep density
+        if (Math.random() < 0.2) spawnParticle();
+        // render
+        clearCanvas();
+        drawObstacles();
+        drawParticles();
+        // UI updates
+        t += dt; stepInfo.textContent = 'Time step: ' + t.toFixed(2);
+        requestAnimationFrame(tick);
+      }
+      // initialize: fit canvas size then start
+      resize();
+      requestAnimationFrame(tick);
+
+      // initial status
+      statusText.textContent = 'Running: wind=' + windInput.value + ' m/s, viscosity=' + viscInput.value;
+      windInput.addEventListener('input', () => { statusText.textContent = 'Running: wind=' + windInput.value + ' m/s, viscosity=' + viscInput.value; });
+      viscInput.addEventListener('input', () => { statusText.textContent = 'Running: wind=' + windInput.value + ' m/s, viscosity=' + viscInput.value; });
+
+    })();
+  </script>
+</body>
+</html>
