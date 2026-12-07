@@ -1,0 +1,284 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>AutoWeb AI - Dashboard</title>
+<style>
+*{box-sizing:border-box}
+body{
+margin:0;background:#080d1c;color:#fff;
+font-family:Arial,sans-serif;min-height:100vh
+}
+header{
+padding:24px 6%;display:flex;
+justify-content:space-between;align-items:center;
+border-bottom:1px solid #263149
+}
+a{color:#8cb9ff;text-decoration:none}
+main{max-width:850px;margin:60px auto;padding:20px}
+.card{
+background:#121b30;border:1px solid #293650;
+border-radius:20px;padding:30px;margin-bottom:20px
+}
+h1{font-size:36px;margin-top:0}
+p{color:#b6c3da;line-height:1.6}
+input,button{
+width:100%;padding:15px;margin:8px 0;
+border-radius:10px;font-size:16px
+}
+input{
+background:#080d1c;color:white;
+border:1px solid #34415a
+}
+button{
+background:#6558ed;color:white;
+border:0;cursor:pointer;font-weight:bold
+}
+button:disabled{opacity:.45;cursor:not-allowed}
+.secondary{background:#263550}
+#plan{color:#70e7b2;font-size:30px}
+#message{white-space:pre-wrap;color:#ffd18a}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+
+<header>
+<strong>AutoWeb AI V9</strong>
+<a href="./">Explore Tools</a>
+</header>
+
+<main>
+<h1>Your AI Workspace</h1>
+<p>Explore tools, manage your account and membership.</p>
+
+<section class="card" id="auth">
+<h2>Welcome to AutoWeb AI</h2>
+
+<form id="authForm">
+<input id="email" type="email"
+placeholder="Email address"
+autocomplete="email" required>
+
+<input id="password" type="password"
+placeholder="Password (minimum 12 characters)"
+autocomplete="current-password"
+minlength="12" maxlength="128" required>
+
+<button type="submit">Login</button>
+<button type="submit" id="signup"
+class="secondary">Create Account</button>
+</form>
+</section>
+
+<section class="card" id="dashboard" hidden>
+<h2>Account Dashboard</h2>
+<p id="userEmail"></p>
+
+<h3>Current Membership</h3>
+<div id="plan">Loading...</div>
+<p id="subscription"></p>
+
+<button id="upgrade" disabled>
+Upgrade to Premium — Monthly
+</button>
+
+<button id="portal" class="secondary" disabled>
+Manage Subscription
+</button>
+
+<button id="refresh" class="secondary">
+Refresh Membership
+</button>
+
+<button id="logout" class="secondary">
+Logout
+</button>
+</section>
+
+<p id="message" role="status" aria-live="polite"></p>
+
+</main>
+
+<script>
+"use strict";
+
+const API =
+"https://autoweb-ai-backend.sabrenaexclusive.workers.dev";
+
+const $ = id => document.getElementById(id);
+
+let token = sessionStorage.getItem("autoweb_session") || "";
+let busy = false;
+let account = null;
+
+function message(text){
+  $("message").textContent = text;
+}
+
+function clearSession(){
+  token = "";
+  account = null;
+  sessionStorage.removeItem("autoweb_session");
+  $("auth").hidden = false;
+  $("dashboard").hidden = true;
+}
+
+function controls(){
+  document.querySelectorAll("#authForm button")
+    .forEach(b => b.disabled = busy);
+
+  $("upgrade").disabled =
+    busy || !account?.payments_enabled || !!account?.premium;
+
+  $("portal").disabled =
+    busy || !account?.payments_enabled;
+
+  $("refresh").disabled = busy;
+  $("logout").disabled = busy;
+}
+
+async function api(path, method="GET", body){
+  const headers = {};
+
+  if(token){
+    headers.Authorization = "Bearer " + token;
+  }
+
+  if(body !== undefined){
+    headers["Content-Type"] = "application/json";
+  }
+
+  const response = await fetch(API + path,{
+    method,
+    headers,
+    cache:"no-store",
+    body:body === undefined
+      ? undefined : JSON.stringify(body)
+  });
+
+  const data = await response.json();
+
+  if(!response.ok){
+    if(response.status === 401 &&
+       path !== "/login" && path !== "/signup"){
+      clearSession();
+    }
+    throw new Error(data.error || "Request failed");
+  }
+
+  return data;
+}
+
+async function run(action){
+  if(busy) return;
+  busy = true;
+  controls();
+  message("Please wait...");
+
+  try{
+    await action();
+  }catch(error){
+    message(error.message || "Unable to connect");
+  }finally{
+    busy = false;
+    controls();
+  }
+}
+
+async function loadAccount(){
+  const data = await api("/me");
+
+  if(!data.user?.email){
+    throw new Error("Account response unavailable");
+  }
+
+  account = data;
+
+  $("auth").hidden = true;
+  $("dashboard").hidden = false;
+  $("userEmail").textContent = data.user.email;
+
+  $("plan").textContent =
+    data.premium ? "Premium" : "Free";
+
+  const end = data.subscription?.current_period_end;
+
+  $("subscription").textContent = end
+    ? "Current period ends: " +
+      new Date(end * 1000).toLocaleDateString()
+    : "No active premium subscription";
+
+  message(data.payments_enabled
+    ? "Account connected."
+    : "Billing is not enabled yet.");
+
+  controls();
+}
+
+$("authForm").addEventListener("submit",event=>{
+  event.preventDefault();
+
+  const path = event.submitter?.id === "signup"
+    ? "/signup" : "/login";
+
+  run(async()=>{
+    const data = await api(path,"POST",{
+      email:$("email").value.trim(),
+      password:$("password").value
+    });
+
+    if(!/^[a-f0-9]{64}$/.test(data.token || "")){
+      throw new Error("Invalid session response");
+    }
+
+    token = data.token;
+    sessionStorage.setItem("autoweb_session",token);
+
+    $("password").value = "";
+
+    await loadAccount();
+  });
+});
+
+async function billing(path){
+  const data = await api(path,"POST");
+  const url = new URL(data.url);
+
+  const allowed = path === "/checkout"
+    ? "checkout.stripe.com"
+    : "billing.stripe.com";
+
+  if(url.protocol !== "https:" ||
+     url.hostname !== allowed){
+    throw new Error("Invalid billing URL");
+  }
+
+  window.location.assign(url.href);
+}
+
+$("upgrade").onclick = () =>
+  run(()=>billing("/checkout"));
+
+$("portal").onclick = () =>
+  run(()=>billing("/portal"));
+
+$("refresh").onclick = () =>
+  run(loadAccount);
+
+$("logout").onclick = () => run(async()=>{
+  await api("/logout","POST");
+  clearSession();
+  message("Logged out successfully.");
+});
+
+if(token){
+  run(loadAccount);
+}
+</script>
+
+</body>
+</html>
