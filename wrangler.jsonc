@@ -2,6 +2,11 @@
   "name": "autoweb-ai-backend",
   "main": "backend/worker.js",
   "compatibility_date": "2026-04-22",
+  "keep_vars": true,
+  "vars": {
+    "AUTH_ENABLED": "true",
+    "PAYMENTS_ENABLED": "false"
+  },
   "d1_databases": [
     {
       "binding": "DB",
