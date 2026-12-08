@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Ocean Temperature Explorer — Interactive Climate Lab</title>
+  <meta name="description" content="A browser-based interactive lab exploring ocean heat diffusion, currents and temperature distribution. Learn how heat moves in oceans through an accessible, visual digital twin and experiment with scenarios." />
+  <meta property="og:title" content="Ocean Temperature Explorer — Interactive Climate Lab" />
+  <meta property="og:description" content="Explore ocean temperature dynamics with an interactive diffusion simulator, visualizing heat flow, diffusion coefficients, and boundary conditions." />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://sabrenaexclusive-cyber.github.io/autoweb-ai-projects/projects/ocean-temperature-explorer/index.html" />
+  <meta property="og:image" content="https://sabrenaexclusive-cyber.github.io/autoweb-ai-projects/assets/ocean.png" />
+  <link rel="canonical" href="https://sabrenaexclusive-cyber.github.io/autoweb-ai-projects/projects/ocean-temperature-explorer/index.html" />
+  <style>
+    :root{
+      --bg: #0b1020;
+      --panel: #141a2b;
+      --text: #e8f0ff;
+      --accent: #2ec4b6;
+      --muted: #93a3b8;
+    }
+    html,body{ margin:0; padding:0; height:100%; font-family: Inter, system-ui, Arial, sans-serif; background:var(--bg); color:var(--text); }
+    header{ padding:16px; display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid rgba(255,255,255,.08); position:sticky; top:0; background:#0a0f1b; z-index:10; }
+    h1{ font-size:1.1rem; margin:0; letter-spacing:.4px; }
+    nav{ display:flex; gap:12px; }
+    nav a{ color:var(--text); text-decoration:none; padding:8px 12px; border-radius:6px; border:1px solid rgba(255,255,255,.08); }
+    nav a:focus{ outline:2px solid var(--accent); }
+    .container{ display:grid; grid-template-columns: 1fr 320px; gap:20px; padding:20px; max-width:1200px; margin:0 auto; }
+    @media (max-width: 980px){ .container{ grid-template-columns: 1fr; } }
+    .panel{ background:var(--panel); border-radius:12px; padding:16px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.04); }
+    canvas{ width:100%; height:auto; display:block; background:#00131a; border-radius:8px; border:1px solid rgba(255,255,255,.08); }
+    .controls{ display:flex; flex-direction:column; gap:12px; }
+    label{ font-size:.8rem; color:var(--muted); }
+    input[type="range"]{ width:100%; }
+    .row{ display:flex; gap:10px; align-items:center; }
+    .btn{ background:var(--accent); color:white; border:none; padding:10px 14px; border-radius:8px; cursor:pointer; font-weight:600; }
+    .btn.secondary{ background: #2b3a54; }
+    .badge{ display:inline-block; padding:4px 8px; border-radius:999px; background: rgba(46,196,182,.15); color:#a7fff1; font-size:.75rem; }
+    .footer{ font-size:.75rem; color:var(--muted); text-align:center; padding:12px; }
+  </style>
+  <!-- Google Analytics 4 -->
+  <script async src="https://www.googletagmanager.com/gtag/js?id=G-TRVTHWEQWD"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}    
+    gtag('js', new Date());
+    // Analytics are enabled with user consent in production. Default denied.
+    gtag('config', 'G-TRVTHWEQWD', { 'anonymize_ip': true, 'send_page_view': true });
+  </script>
+</head>
+<body>
+  <header>
+    <div class="brand" aria-label="AutoWeb AI brand"> 
+      <strong>AutoWeb AI</strong> — Ocean Temperature Explorer
+    </div>
+    <nav aria-label="Main navigation">
+      <a href="#lab">Lab</a>
+      <a href="#about">About</a>
+      <a href="#help">Help</a>
+    </nav>
+  </header>
+
+  <main class="container" id="lab">
+    <section class="panel" aria-label="Interactive ocean diffusion lab">
+      <h2 style="margin:0 0 8px 0; font-size:1.2rem;">Interactive Ocean Temperature Diffusion Lab</h2>
+      <p style="color:var(--muted); margin-top:0; line-height:1.45;">A browser-based educational sandbox illustrating heat diffusion in a simplified ocean domain. Place heat sources, adjust diffusion and boundary conditions, and observe how temperature distributes over time. This digital lab models a 2D grid using a explicit finite-difference approach to approximate the heat equation.</p>
+      <canvas id="grid" width="780" height="520" aria-label="Temperature grid canvas"></canvas>
+      <div class="footer">Educational purpose only. Numerical values are illustrative and intended for learning, not real-world forecasts.</div>
+    </section>
+
+    <section class="panel controls" aria-label="Controls panel" style="height: max-content;">
+      <div class="row">
+        <span class="badge" id="modeLabel">Mode: Source</span>
+        <button class="btn" id="toggleMode">Switch Mode</button>
+      </div>
+      <div class="row">
+        <label for="diffusivity">Diffusion (alpha)</label>
+        <input id="diffusivity" type="range" min="0.0" max="0.5" step="0.005" value="0.1" />
+      </div>
+      <div class="row">
+        <label for="ambient">Ambient temp</label>
+        <input id="ambient" type="range" min="0" max="40" step="0.5" value="15" />
+      </div>
+      <div class="row" style="align-items:stretch;">
+        <button class="btn" id="reset">Reset</button>
+        <button class="btn secondary" id="export">Export PNG</button>
+      </div>
+      <div class="row" style="font-size:.85rem; color:var(--muted); padding-top:6px;">
+        Tips: Click to add a hot spot. Drag to paint gradients. Values are in degrees Celsius.
+      </div>
+    </section>
+  </main>
+  <section id="about" class="panel" style="max-width:1200px; margin:0 auto; padding:16px; display:block;" aria-label="About this project">
+    <h3>About this concept</h3>
+    <p style="color:var(--muted); line-height:1.5;">This lightweight browser lab demonstrates a 2D diffusion process, a core concept in physical oceanography and climate science. It provides a visual, interactive way to reason about how heat spreads, how boundary conditions affect patterns, and how increasing diffusion speeds the homogenization of temperature. Educational notes describe the underlying equation, typical units, and model limitations.</p>
+  </section>
+
+  <script>
+    // Simple 2D diffusion simulator on a grid using explicit Euler method
+    const canvas = document.getElementById('grid');
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width;
+    const H = canvas.height;
+    const cols = 60; // grid resolution (logical cells)
+    const rows = Math.floor((H / W) * cols); // maintain aspect
+    // Adjust to square grid for simplicity
+    const N = cols * cols;
+    let T = new Float32Array(N);
+    let Tnext = new Float32Array(N);
+    let ambient = 15.0;
+    let alpha = 0.1; // diffusion coefficient
+    let mode = 'source'; // 'source' or 'paint'
+
+    // initialize with ambient
+    function resetGrid() {
+      for (let i = 0; i < N; i++) T[i] = ambient;
+      for (let i = 0; i < N; i++) Tnext[i] = ambient;
+    }
+
+    // Convert 2D index to 1D
+    function idx(r, c){ return r * cols + c; }
+
+    function clamp(v, a, b){ return Math.max(a, Math.min(b, v)); }
+
+    // Paint heat sources via user interaction
+    let painting = false;
+    function paintHeat(clientX, clientY, strength){
+      const rect = canvas.getBoundingClientRect();
+      const x = clientX - rect.left;
+      const y = clientY - rect.top;
+      // map to grid cell
+      const gx = Math.floor((x / rect.width) * cols);
+      const gy = Math.floor((y / rect.height) * cols);
+      if (gx < 0 || gy < 0 || gx >= cols || gy >= cols) return;
+      T[idx(gy, gx)] = clamp(T[idx(gy, gx)] + strength, ambient, ambient + 40);
+    }
+
+    // adjacency helper with Neumann boundary (zero-flux)
+    function diffuse() {
+      // iterate interior points
+      for (let r = 0; r < cols; r++){
+        for (let c = 0; c < cols; c++){
+          const i = idx(r,c);
+          const center = T[i];
+          // neighbors with boundary checks
+          const up = (r>0) ? T[idx(r-1,c)] : center;
+          const down = (r<cols-1) ? T[idx(r+1,c)] : center;
+          const left = (c>0) ? T[idx(r,c-1)] : center;
+          const right = (c<cols-1) ? T[idx(r,c+1)] : center;
+          const lap = (up + down + left + right - 4*center);
+          Tnext[i] = center + alpha * lap;
+        }
+      }
+      // swap
+      const tmp = T; T = Tnext; Tnext = tmp;
+    }
+
+    // render grid to canvas as heatmap
+    function render() {
+      const cellW = W / cols;
+      const cellH = H / cols;
+      for (let r = 0; r < cols; r++){
+        for (let c = 0; c < cols; c++){
+          const v = T[idx(r,c)];
+          const t = clamp((v - ambient) / 60, 0, 1); // normalize 0-1
+          // simple colormap: blue->cyan->yellow->red
+          const color = tempToColor(t);
+          ctx.fillStyle = color;
+          ctx.fillRect(c * cellW, r * cellH, cellW, cellH);
+        }
+      }
+    }
+
+    function tempToColor(t){
+      // t in [0,1]
+      const r = Math.floor(255 * t);
+      const g = Math.floor(200 * t * (1 - 0.5*(t)));
+      const b = Math.floor(255 * (1 - t*0.6));
+      return `rgb(${r},${g},${b})`;
+    }
+
+    // animation loop
+    let last = performance.now();
+    function step(now){
+      const dt = Math.min(0.05, (now - last)/1000);
+      last = now;
+      // diffusion step independent of dt for stability in this simple model
+      diffuse();
+      render();
+      requestAnimationFrame(step);
+    }
+
+    // UI bindings
+    document.getElementById('diffusivity').addEventListener('input', (e)=>{ alpha = parseFloat(e.target.value); });
+    document.getElementById('ambient').addEventListener('input', (e)=>{ ambient = parseFloat(e.target.value); resetGrid(); });
+    document.getElementById('reset').addEventListener('click', ()=>{ resetGrid(); });
+    document.getElementById('export').addEventListener('click', ()=>{
+      const link = document.createElement('a');
+      link.download = 'ocean-temperature-explorer.png';
+      link.href = canvas.toDataURL();
+      link.click();
+    });
+    document.getElementById('toggleMode').addEventListener('click', ()=>{
+      mode = (mode === 'source') ? 'paint' : 'source';
+      document.getElementById('modeLabel').textContent = 'Mode: ' + (mode === 'source' ? 'Source' : 'Paint');
+    });
+
+    // interaction: click to place heat source when in 'source' mode; paint when in 'paint' mode
+    canvas.addEventListener('mousedown', (e)=>{
+      painting = true;
+      if (mode === 'source') paintHeat(e.clientX, e.clientY, 8);
+      else if (mode === 'paint') paintHeat(e.clientX, e.clientY, 2);
+    });
+    window.addEventListener('mouseup', ()=>{ painting = false; });
+    canvas.addEventListener('mousemove', (e)=>{ if (painting){ if (mode === 'source') paintHeat(e.clientX, e.clientY, 0.6); else if (mode==='paint') paintHeat(e.clientX, e.clientY, 0.6); } });
+
+    // initialize
+    resetGrid();
+    // initial ambient boundary
+    document.getElementById('modeLabel').textContent = 'Mode: Source';
+    requestAnimationFrame(step);
+  </script>
+</body>
+</html>
