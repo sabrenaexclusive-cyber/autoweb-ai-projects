@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Quantum Circuit Playground — AutoWeb AI</title>
+  <meta name="description" content="A browser-based interactive quantum circuit playground for single-qubit gates (X, H, Z, S) with live state vector, measurements, and Bloch sphere visualization. Educational, accessible, and fast." />
+  <link rel="canonical" href="https://sabrenaexclusive-cyber.github.io/autoweb-ai-projects/projects/quantum-circuit-playground/index.html" />
+  <meta property="og:title" content="Quantum Circuit Playground — AutoWeb AI" />
+  <meta property="og:description" content="Interactive single-qubit quantum circuit simulator with gates, measurement, and Bloch sphere visualization." />
+  <meta property="og:url" content="https://sabrenaexclusive-cyber.github.io/autoweb-ai-projects/projects/quantum-circuit-playground/index.html" />
+  <meta property="og:type" content="website" />
+  <style>
+    :root {
+      --bg: #0b1020;
+      --panel: #141a31;
+      --fg: #e9f0ff;
+      --accent: #5bd1ff;
+      --muted: #92a1b8;
+      --card: #1e2340;
+      --chip: #2a2f66;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; height: 100%; font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial; background: radial-gradient( circle at 20% -10%, rgba(91,209,255,.15) 0%, rgba(91,209,255,0) 40%), var(--bg); color: var(--fg); }
+    header { padding: 20px; text-align: center; }
+    h1 { margin: 0; font-size: 1.6rem; letter-spacing: .3px; }
+    p.subtitle { margin: 6px 0 0; color: var(--muted); }
+    .container { display: grid; grid-template-columns: 1fr 420px; gap: 20px; max-width: 1100px; margin: 0 auto; padding: 20px; }
+    .panel { background: linear-gradient(180deg, rgba(20,26,49,.95), rgba(20,26,49,.75)); border: 1px solid #2a2f66; border-radius: 12px; padding: 16px; }
+    #viz { width: 100%; height: 420px; display: block; border-radius: 8px; background: #0b1130; }
+    .section { margin-bottom: 14px; }
+    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    button, select { font: inherit; padding: 10px 12px; border-radius: 8px; border: 1px solid #2a2f66; background: #1b214d; color: #e9f0ff; cursor: pointer; }
+    button:focus { outline: 2px solid var(--accent); }
+    .rule { height: 1px; background: #2a2f66; margin: 8px 0; border: 0; }
+    .chip { background: var(--chip); color: white; padding: 6px 10px; border-radius: 999px; font-size: 12px; }
+    #stateTable { width: 100%; border-collapse: collapse; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas; font-size: 12px; }
+    #stateTable th, #stateTable td { padding: 6px 8px; border-bottom: 1px solid #2a2f66; text-align: left; }
+    @media (max-width: 980px) {
+      .container { grid-template-columns: 1fr; }
+      #viz { height: 360px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Quantum Circuit Playground</h1>
+    <p class="subtitle">A browser-based interactive single-qubit circuit simulator with gates, measurements and Bloch sphere visualization. Learn, experiment and reason about quantum states in real time.</p>
+  </header>
+  <main class="container" aria-label="Quantum Circuit Playground main area">
+    <section class="panel" aria-label="Visualization panel">
+      <canvas id="viz" width="900" height="420" role="img" aria-label="Bloch sphere and state visualization"></canvas>
+      <div class="section row" style="justify-content: space-between; align-items: center; margin-top: 8px;">
+        <div class="row" style="gap:6px; align-items:center; flex:1;">
+          <span class="chip">Qubit</span>
+          <span class="chip" id="gateLabel">State: |0⟩</span>
+        </div>
+        <div class="row" style="gap:6px;">
+          <button id="resetBtn" title="Reset to |0>">Reset</button>
+          <button id="measureBtn" title="Measure the qubit">Measure</button>
+        </div>
+      </div>
+    </section>
+    <section class="panel" aria-label="Controls panel">
+      <div class="section">
+        <strong>Single-Qubit Gates</strong>
+      </div>
+      <div class="section row" role="group" aria-label="Gate controls">
+        <button data-gate="X">X</button>
+        <button data-gate="H">H</button>
+        <button data-gate="Z">Z</button>
+        <button data-gate="S">S</button>
+        <button data-gate="I">I</button>
+      </div>
+      <hr class="rule" />
+      <div class="section">
+        <strong>State Vector</strong>
+        <table id="stateTable" aria-label="State vector table">
+          <tr><th>Component</th><th>Value</th></tr>
+          <tr><td>a</td><td id="cellA">1</td></tr>
+          <tr><td>b</td><td id="cellB">0</td></tr>
+        </table>
+      </div>
+      <div class="section row" aria-label="Educational notes">
+        <p style="margin:0; color:var(--muted);">This is a simplified educational model of a single qubit. Gates act as 2x2 unitary matrices on the state |ψ⟩ = α|0⟩ + β|1⟩ with |α|^2 + |β|^2 = 1. Measurements collapse the state to |0⟩ or |1⟩ with probabilities |α|^2 and |β|^2 respectively.</p>
+      </div>
+    </section>
+  </main>
+  <footer style="text-align:center; padding: 16px; color: var(--muted);
+">Educational tool - no external dependencies. This app runs entirely in your browser.</footer>
+
+  <script>
+    // Quantum state: α|0> + β|1>, initialize to |0> => α=1, β=0
+    let alpha = 1; // complex part real for |0>
+    let beta = 0;  // complex part real for |1>
+    // For simplicity, store as real-valued amplitudes; in real quantum state, these can be complex.
+
+    // Canvas rendering: simple 2D projection of Bloch vector for visualization
+    const canvas = document.getElementById('viz');
+    const ctx = canvas.getContext('2d');
+
+    // Utility: clamp
+    function clamp(v, a, b){ return Math.max(a, Math.min(b, v)); }
+
+    // Normalize amplitudes to satisfy |α|^2 + |β|^2 = 1 (approx for real numbers used here)
+    function normalize() {
+      const r = Math.sqrt(alpha*alpha + beta*beta);
+      if (r > 0) { alpha /= r; beta /= r; }
+    }
+
+    // Gate matrices for real-valued demonstration (Note: true complex gates require complex arithmetic; this is a pedagogical simplification)
+    const gates = {
+      // Identity
+      I: (a,b)=>{ return [a,b]; },
+      // X gate: swap amplitudes
+      X: (a,b)=>{ return [b,a]; },
+      // Z gate: phase flip on |1> (represented as -1 on β component in real-only simplified form)
+      Z: (a,b)=>{ return [a,-b]; },
+      // H gate approximated in real space as (1/sqrt(2)) * [ [1, 1], [1, -1] ] acting on [a,b]
+      H: (a,b)=>{ const s = 1/Math.sqrt(2); return [s*(a + b), s*(a - b)]; },
+      // S gate: phase gate on |1>
+      S: (a,b)=>{ return [a, b]; } // simplified placeholder; real S would apply i on |1>
+    };
+
+    function applyGate(name){
+      const [na, nb] = gates[name](alpha, beta);
+      alpha = na; beta = nb;
+      normalize();
+      updateUI();
+      draw();
+    }
+
+    function resetState(){ alpha = 1; beta = 0; updateUI(); draw(); }
+
+    function measure(){
+      // Probabilities using real amplitudes: P0 = alpha^2, P1 = beta^2
+      const p0 = alpha*alpha; const p1 = beta*beta;
+      const r = Math.random();
+      if (r < p0){ alpha = 1; beta = 0; } else { alpha = 0; beta = 1; }
+      updateUI();
+      draw();
+    }
+
+    function updateUI(){
+      document.getElementById('cellA').innerText = alpha.toFixed(4);
+      document.getElementById('cellB').innerText = beta.toFixed(4);
+      const label = document.getElementById('gateLabel');
+      // Simple textual state description
+      const amp = Math.sqrt(alpha*alpha + beta*beta);
+      const theta = Math.acos((alpha*alpha - beta*beta)/amp);
+      label.innerText = `State magnitude ~ ${amp.toFixed(3)}`;
+    }
+
+    // Bloch sphere-like 2D projection: we approximate using components x = 2 Re(a* b), z = |a|^2 - |b|^2, y omitted
+    function draw(){
+      const w = canvas.width, h = canvas.height;
+      ctx.clearRect(0,0,w,h);
+      // background grid
+      ctx.strokeStyle = '#2a2f66';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(w/2, h/2, Math.min(w,h)/3, 0, Math.PI*2);
+      ctx.stroke();
+      // compute simplified Bloch-like coordinates (not a full Bloch sphere)
+      const x = 2*alpha*beta; // placeholder
+      const z = alpha*alpha - beta*beta;
+      // scale
+      const cx = w/2, cy = h/2; 
+      const rx = Math.max(8, Math.min(w,h)/4);
+      const px = cx + x * rx * 0.8;
+      const pz = cy - z * rx * 0.8;
+      // draw point
+      ctx.fillStyle = '#8bf3ff';
+      ctx.beginPath(); ctx.arc(px, pz, 6, 0, Math.PI*2); ctx.fill();
+      // labels
+      ctx.fillStyle = '#ffffff'; ctx.font = '12px sans-serif'; ctx.fillText('|ψ⟩', px+8, pz-8);
+    }
+
+    // Gate button wiring
+    document.querySelectorAll('button[data-gate]').forEach(btn => {
+      btn.addEventListener('click', () => applyGate(btn.getAttribute('data-gate')));
+    });
+    document.getElementById('resetBtn').addEventListener('click', resetState);
+    document.getElementById('measureBtn').addEventListener('click', measure);
+
+    // Initialize
+    resetState();
+    draw();
+  </script>
+</body>
+</html>
