@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Exoplanet Habitability Explorer — Interactive Digital Laboratory</title>
+  <meta name="description" content="An interactive browser-based lab to explore exoplanet habitability. Visualize orbital dynamics, adjust stellar luminosity, distance, albedo, and atmosphere to learn about planetary temperatures and habitable zones." />
+  <link rel="canonical" href="https://sabrenaexclusive-cyber.github.io/autoweb-ai-projects/projects/exoplanet-habitability-explorer/index.html" />
+  <meta property="og:title" content="Exoplanet Habitability Explorer" />
+  <meta property="og:description" content="An interactive browser-based lab to explore exoplanet habitability." />
+  <meta property="og:url" content="https://sabrenaexclusive-cyber.github.io/autoweb-ai-projects/projects/exoplanet-habitability-explorer/index.html" />
+  <meta property="og:type" content="website" />
+  <meta name="analytics" content="GA4" />
+  <style>
+    :root{
+      --bg:#0b1020; --panel:#141a2b; --text:#e9eefc; --muted:#a6b4d0; --accent:#4cc9f0;
+      --card:#1e2540; --green:#38d39f; --orange:#f9a825;
+    }
+    *{box-sizing:border-box}
+    html,body{margin:0;height:100%;font-family:Inter,ui-sans-serif,system-ui,Arial;background:var(--bg);color:var(--text)}
+    header{padding:14px 18px;border-bottom:1px solid rgba(255,255,255,.08);}
+    header h1{margin:0;font-size:1.1rem;letter-spacing:.2px}
+    .container{max-width:1100px;margin:0 auto;padding:16px;}
+    .grid{display:grid;grid-template-columns:1fr 420px;gap:20px;align-items:start}
+    .card{background:var(--panel);border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:14px 16px;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+    canvas{width:100%;height:420px;display:block;background:#0a0f22;border-radius:12px}
+    .controls{display:flex;flex-direction:column;gap:12px}
+    label{font-size:.85rem;color:var(--muted)}
+    input[type=range]{width:100%}
+    .row{display:flex;gap:12px;align-items:center}
+    .stat{font-family:monospace;background:rgba(255,255,255,.04);padding:6px 10px;border-radius:8px}
+    .btn{appearance:none;border:1px solid rgba(255,255,255,.25);background:linear-gradient(#2a306b,#19225a);color:white;padding:10px 14px;border-radius:8px;cursor:pointer}
+    .btn.secondary{background:transparent;border-color:rgba(255,255,255,.4);color:var(--muted)}
+    footer{opacity:.8;margin-top:16px;font-size:.85rem}
+    @media (max-width: 900px){
+      .grid{grid-template-columns:1fr}
+      canvas{height:340px}
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container" aria-label="site header">
+      <h1>Exoplanet Habitability Explorer</h1>
+      <p style="color:var(--muted);margin:4px 0 0 0;font-size:.92rem">An interactive browser-based laboratory to explore planetary habitability through simple, credible models. Learn how stellar luminosity, distance, albedo and atmosphere shape planetary climates.</p>
+    </div>
+  </header>
+  <main class="container grid" aria-label="main workspace">
+    <section class="card" aria-label="visualization panel">
+      <canvas id="viz" aria-label="orbital visualization canvas"></canvas>
+      <div class="row" style="justify-content:space-between;margin-top:8px;align-items:center">
+        <div class="stat" id="stage">Stage: Setup</div>
+        <button class="btn" id="playPause" aria-label="play or pause simulation">Play</button>
+      </div>
+      <p style="color:var(--muted);font-size:.9rem;margin-top:8px">Note: This is a pedagogical visualization with simplified orbital mechanics intended for education and exploration, not a substitute for professional climate modeling.</p>
+    </section>
+
+    <aside class="card controls" aria-label="control panel">
+      <div class="row" style="justify-content:space-between;align-items:center">
+        <strong>Simulation controls</strong>
+        <span class="stat" id="timeLabel">Time: 0.0</span>
+      </div>
+      <div>
+        <label for="lum">Stellar luminosity (L/Lsun)</label>
+        <input id="lum" type="range" min="0.1" max="3" step="0.01" value="1" />
+      </div>
+      <div>
+        <label for="a">Planet semimajor axis a (AU)</label>
+        <input id="a" type="range" min="0.2" max="2.5" step="0.01" value="1" />
+      </div>
+      <div>
+        <label for="albedo">Bond albedo (A)</label>
+        <input id="albedo" type="range" min="0.05" max="0.5" step="0.01" value="0.3" />
+      </div>
+      <div>
+        <label for="atmo">Atmospheric greenhouse factor (0.8–1.2)</label>
+        <input id="atmo" type="range" min="0.8" max="1.2" step="0.01" value="1.0" />
+      </div>
+      <div class="row" style="gap:8px;margin-top:6px">
+        <button class="btn" id="reset">Reset</button>
+        <button class="btn secondary" id="info">Info</button>
+      </div>
+      <hr style="border:none;border-top:1px solid rgba(255,255,255,.08);margin:8px 0"/>
+      <div class="stat" id="teq">Teq (K): --</div>
+      <div class="stat" id="habitable">Habitable zone: Unknown</div>
+    </aside>
+  </main>
+  <footer class="container" aria-label="page footer">
+    <p>Educational simulator for planetary habitability. Concepts: luminosity, distance, albedo, greenhouse effect. Data shown are simplified educational models and not real-time planetary data.</p>
+  </footer>
+  <script>
+    // Simple, self-contained visualization of exoplanet habitability using a 2D canvas
+    (function(){
+      const canvas = document.getElementById('viz');
+      const ctx = canvas.getContext('2d');
+      let W = canvas.width = canvas.offsetWidth * devicePixelRatio;
+      let H = canvas.height = canvas.offsetHeight * devicePixelRatio;
+      const R = 200 * devicePixelRatio; // orbital scale radius
+      const center = {x: W/2, y: H/2};
+      let running = false;
+      let t = 0;
+
+      // State controls
+      const lumEl = document.getElementById('lum');
+      const aEl = document.getElementById('a');
+      const albedoEl = document.getElementById('albedo');
+      const atmoEl = document.getElementById('atmo');
+      const teqEl = document.getElementById('teq');
+      const habEl = document.getElementById('habitable');
+      const stageEl = document.getElementById('stage');
+      const timeLabel = document.getElementById('timeLabel');
+      const playPauseBtn = document.getElementById('playPause');
+      const resetBtn = document.getElementById('reset');
+      const infoBtn = document.getElementById('info');
+
+      function resize(){
+        W = canvas.width = canvas.offsetWidth * devicePixelRatio;
+        H = canvas.height = canvas.offsetHeight * devicePixelRatio;
+        center.x = W/2; center.y = H/2;
+        render(0);
+      }
+      window.addEventListener('resize', resize, {passive:true});
+
+      function computeTeq(){
+        // Teq approximation: Teq = 278 K * sqrt(L/Lsun) * sqrt(1/a) * (1 - A)^(1/4) * f(atmo)
+        const L = parseFloat(lumEl.value);
+        const a = parseFloat(aEl.value);
+        const A = parseFloat(albedoEl.value);
+        const F = parseFloat(atmoEl.value);
+        // Simple educational model: effective temp scales with sqrt(L) and 1/sqrt(a)
+        // Add modest greenhouse multiplier F
+        const Teq = 278 * Math.sqrt(L) * Math.sqrt(1/a) * Math.pow((1 - A), 0.25) * F;
+        return Teq;
+      }
+
+      function updateStats(){
+        const Teq = computeTeq();
+        teqEl.textContent = 'Teq (K): ' + Teq.toFixed(1);
+        // Simple habitability heuristic: comfortable range 260K-310K
+        const L = parseFloat(lumEl.value);
+        const a = parseFloat(aEl.value);
+        const A = parseFloat(albedoEl.value);
+        const F = parseFloat(atmoEl.value);
+        const Te = 278 * Math.sqrt(L) * Math.sqrt(1/a) * Math.pow((1 - A), 0.25) * F;
+        const hab = (Te > 260 && Te < 310) ? 'potentially habitable' : 'not in habitable range';
+        habEl.textContent = 'Habitable zone: ' + hab;
+      }
+
+      function render(dt){
+        // Clear
+        ctx.clearRect(0,0,W,H);
+        // Draw star at center
+        const starR = 20 * devicePixelRatio;
+        const grd = ctx.createRadialGradient(center.x, center.y, starR*0.2, center.x, center.y, starR*3);
+        grd.addColorStop(0, '#ffd34d');
+        grd.addColorStop(1, '#ff8c00');
+        ctx.fillStyle = grd;
+        ctx.beginPath();
+        ctx.arc(center.x, center.y, starR*3, 0, Math.PI*2); ctx.fill();
+
+        // Orbit radius scaled by a El value and base R
+        const a = parseFloat(aEl.value);
+        const orbitRadius = (a * 150) * devicePixelRatio; // scale for display
+        // Draw orbit circle
+        ctx.strokeStyle = 'rgba(180,210,255,.6)';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(center.x, center.y, orbitRadius, 0, Math.PI*2); ctx.stroke();
+
+        // Planet position along orbit (simple circular motion)
+        t += (dt !== undefined ? dt : 16) * 0.001; // seconds
+        const theta = t * 0.8; // slow revolution for visualization
+        const px = center.x + orbitRadius * Math.cos(theta);
+        const py = center.y + orbitRadius * Math.sin(theta);
+        // Planet representation
+        ctx.fillStyle = '#7ec8ff';
+        ctx.beginPath(); ctx.arc(px, py, 8 * devicePixelRatio, 0, Math.PI*2); ctx.fill();
+
+        // Update time label
+        timeLabel.textContent = 'Time: ' + t.toFixed(2);
+        updateStats();
+        if(running){ requestAnimationFrame(render); }
+      }
+
+      // Interaction handlers
+      function reset(){
+        lumEl.value = 1; aEl.value = 1; albedoEl.value = 0.3; atmoEl.value = 1.0;
+        t = 0; stageEl.textContent = 'Stage: Reset'; render(0);
+        updateStats();
+      }
+      function togglePlay(){
+        running = !running;
+        playPauseBtn.textContent = running ? 'Pause' : 'Play';
+        if(running){ stageEl.textContent = 'Stage: Simulation Running'; requestAnimationFrame(render); }
+        else{ stageEl.textContent = 'Stage: Paused'; }
+      }
+      playPauseBtn.addEventListener('click', togglePlay);
+
+      resetBtn.addEventListener('click', reset);
+      infoBtn.addEventListener('click', ()=>{ alert('Educational model: Teq and habitability depend on stellar luminosity, planet distance, reflectivity (albedo) and greenhouse effect. This is intentionally simplified for classroom exploration.'); });
+
+      lumEl.addEventListener('input', ()=>{ updateStats(); render(0); });
+      aEl.addEventListener('input', ()=>{ updateStats(); render(0); });
+      albedoEl.addEventListener('input', ()=>{ updateStats(); render(0); });
+      atmoEl.addEventListener('input', ()=>{ updateStats(); render(0); });
+
+      // Initial render
+      resize();
+      reset();
+    })();
+  </script>
+</body>
+</html>
